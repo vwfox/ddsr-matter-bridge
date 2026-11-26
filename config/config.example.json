@@ -1,0 +1,10 @@
+{
+  "includeMatter": false,
+  "exclude": [],
+  "devices": {
+    "zigbee:0x60b647fffef8449f": { "name": "Lampe 1" },
+    "zigbee:0xd44867fffeb45b9b": { "name": "Briefkasten" },
+    "shelly:shelly1-40F5201D4930": { "type": "light" }
+  },
+  "pollMs": 5000
+}

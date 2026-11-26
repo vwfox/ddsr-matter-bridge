@@ -1,0 +1,18 @@
+{
+  "name": "ddsr-matter-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Matter bridge: shows DDSR devices (Zigbee, Shelly, ...) as bridged Matter devices, e.g. in Apple Home",
+  "engines": { "node": ">=22.6" },
+  "scripts": {
+    "start": "node --experimental-strip-types --no-warnings src/main.ts",
+    "dry-run": "node --experimental-strip-types --no-warnings src/dry-run.ts",
+    "test": "node --experimental-strip-types --no-warnings --test --test-concurrency=1 test/*.test.ts"
+  },
+  "dependencies": {
+    "@emfts/core": "file:../EMFTs/emfts",
+    "@matter/main": "0.18.0",
+    "@matter/nodejs": "0.18.0"
+  }
+}
