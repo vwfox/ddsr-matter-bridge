@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Zigbee runtime: sensors. Each sensor contract gives one bridged device (endpoint suffix = the sensor type); a battery contract adds the PowerSource cluster. -->
+<core:Package xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:core="http://www.omg.org/spec/CWM/1.1/objectmodel/core"
+    xmlns:mattermapping="https://www.daanse.org/spec/org.eclipse.daanse.cwm.model.daanse.mapping.matter"
+    xmlns:sensinactmapping="https://www.daanse.org/spec/org.eclipse.daanse.cwm.model.daanse.mapping.sensinact"
+    name="zigbee-sensors">
+  <ownedElement xsi:type="mattermapping:DeviceMapping" name="zigbee-temperature" endpointSuffix="temperature" label="Temperature">
+    <deviceType href="resource-matter.xmi#matter.device.TemperatureSensor"/>
+    <sourceClass href="contract-zigbee.xmi#zigbee.Temperature"/>
+    <sourceClass href="contract-zigbee.xmi#zigbee.Battery"/>
+    <selection>
+      <requiredContract>zigbee.Temperature</requiredContract>
+    </selection>
+    <ownedElement xsi:type="mattermapping:ClusterMapping" name="temperatureMeasurement" contract="zigbee.Temperature">
+      <cluster href="resource-matter.xmi#matter.TemperatureMeasurement"/>
+      <sourceClass href="contract-zigbee.xmi#zigbee.Temperature"/>
+      <ownedElement xsi:type="mattermapping:AttributeMapping" name="measuredValue">
+        <attribute href="resource-matter.xmi#matter.TemperatureMeasurement.measuredValue"/>
+        <value xsi:type="sensinactmapping:PathSource">
+          <path xsi:type="core:Attribute" href="contract-zigbee.xmi#zigbee.Temperature.temperature"/>
+        </value>
+        <conversion xsi:type="mattermapping:LinearConversion" factor="100" round="true" minimum="-27315" maximum="32767"/>
+      </ownedElement>
+    </ownedElement>
+    <ownedElement xsi:type="mattermapping:ClusterMapping" name="powerSource" contract="zigbee.Battery" optional="true">
+      <cluster href="resource-matter.xmi#matter.PowerSource"/>
+      <sourceClass href="contract-zigbee.xmi#zigbee.Battery"/>
+      <ownedElement xsi:type="mattermapping:AttributeMapping" name="batPercentRemaining">
+        <attribute href="resource-matter.xmi#matter.PowerSource.batPercentRemaining"/>
+        <value xsi:type="sensinactmapping:PathSource">
+          <path xsi:type="core:Attribute" href="contract-zigbee.xmi#zigbee.Battery.batteryPercentage"/>
+        </value>
+        <conversion xsi:type="mattermapping:LinearConversion" factor="2" round="true" minimum="0" maximum="200"/>
+      </ownedElement>
+    </ownedElement>
+  </ownedElement>
+  <ownedElement xsi:type="mattermapping:DeviceMapping" name="zigbee-humidity" endpointSuffix="humidity" label="Humidity">
+    <deviceType href="resource-matter.xmi#matter.device.HumiditySensor"/>
+    <sourceClass href="contract-zigbee.xmi#zigbee.Humidity"/>
+    <sourceClass href="contract-zigbee.xmi#zigbee.Battery"/>
+    <selection>
+      <requiredContract>zigbee.Humidity</requiredContract>
+    </selection>
+    <ownedElement xsi:type="mattermapping:ClusterMapping" name="relativeHumidityMeasurement" contract="zigbee.Humidity">
+      <cluster href="resource-matter.xmi#matter.RelativeHumidityMeasurement"/>
+      <sourceClass href="contract-zigbee.xmi#zigbee.Humidity"/>
+      <ownedElement xsi:type="mattermapping:AttributeMapping" name="measuredValue">
+        <attribute href="resource-matter.xmi#matter.RelativeHumidityMeasurement.measuredValue"/>
+        <value xsi:type="sensinactmapping:PathSource">
+          <path xsi:type="core:Attribute" href="contract-zigbee.xmi#zigbee.Humidity.humidity"/>
+        </value>
+        <conversion xsi:type="mattermapping:LinearConversion" factor="100" round="true" minimum="0" maximum="10000"/>
+      </ownedElement>
+    </ownedElement>
+    <ownedElement xsi:type="mattermapping:ClusterMapping" name="powerSource" contract="zigbee.Battery" optional="true">
+      <cluster href="resource-matter.xmi#matter.PowerSource"/>
+      <sourceClass href="contract-zigbee.xmi#zigbee.Battery"/>
+      <ownedElement xsi:type="mattermapping:AttributeMapping" name="batPercentRemaining">
+        <attribute href="resource-matter.xmi#matter.PowerSource.batPercentRemaining"/>
+        <value xsi:type="sensinactmapping:PathSource">
+          <path xsi:type="core:Attribute" href="contract-zigbee.xmi#zigbee.Battery.batteryPercentage"/>
+        </value>
+        <conversion xsi:type="mattermapping:LinearConversion" factor="2" round="true" minimum="0" maximum="200"/>
+      </ownedElement>
+    </ownedElement>
+  </ownedElement>
+  <ownedElement xsi:type="mattermapping:DeviceMapping" name="zigbee-contact" endpointSuffix="contact" label="Contact">
+    <deviceType href="resource-matter.xmi#matter.device.ContactSensor"/>
+    <sourceClass href="contract-zigbee.xmi#zigbee.IasZone"/>
+    <sourceClass href="contract-zigbee.xmi#zigbee.Battery"/>
+    <selection>
+      <requiredContract>zigbee.IasZone</requiredContract>
+    </selection>
+    <ownedElement xsi:type="mattermapping:ClusterMapping" name="booleanState" contract="zigbee.IasZone">
+      <cluster href="resource-matter.xmi#matter.BooleanState"/>
+      <sourceClass href="contract-zigbee.xmi#zigbee.IasZone"/>
+      <ownedElement xsi:type="mattermapping:AttributeMapping" name="stateValue">
+        <attribute href="resource-matter.xmi#matter.BooleanState.stateValue"/>
+        <value xsi:type="sensinactmapping:PathSource">
+          <path xsi:type="core:Attribute" href="contract-zigbee.xmi#zigbee.IasZone.alarm"/>
+        </value>
+        <conversion xsi:type="mattermapping:NegateConversion"/>
+      </ownedElement>
+    </ownedElement>
+    <ownedElement xsi:type="mattermapping:ClusterMapping" name="powerSource" contract="zigbee.Battery" optional="true">
+      <cluster href="resource-matter.xmi#matter.PowerSource"/>
+      <sourceClass href="contract-zigbee.xmi#zigbee.Battery"/>
+      <ownedElement xsi:type="mattermapping:AttributeMapping" name="batPercentRemaining">
+        <attribute href="resource-matter.xmi#matter.PowerSource.batPercentRemaining"/>
+        <value xsi:type="sensinactmapping:PathSource">
+          <path xsi:type="core:Attribute" href="contract-zigbee.xmi#zigbee.Battery.batteryPercentage"/>
+        </value>
+        <conversion xsi:type="mattermapping:LinearConversion" factor="2" round="true" minimum="0" maximum="200"/>
+      </ownedElement>
+    </ownedElement>
+  </ownedElement>
+  <ownedElement xsi:type="mattermapping:DeviceMapping" name="zigbee-occupancy" endpointSuffix="occupancy" label="Motion">
+    <deviceType href="resource-matter.xmi#matter.device.OccupancySensor"/>
+    <sourceClass href="contract-zigbee.xmi#zigbee.Occupancy"/>
+    <sourceClass href="contract-zigbee.xmi#zigbee.Battery"/>
+    <selection>
+      <requiredContract>zigbee.Occupancy</requiredContract>
+    </selection>
+    <ownedElement xsi:type="mattermapping:ClusterMapping" name="occupancySensing" contract="zigbee.Occupancy">
+      <cluster href="resource-matter.xmi#matter.OccupancySensing"/>
+      <sourceClass href="contract-zigbee.xmi#zigbee.Occupancy"/>
+      <ownedElement xsi:type="mattermapping:AttributeMapping" name="occupancy">
+        <attribute href="resource-matter.xmi#matter.OccupancySensing.occupancy"/>
+        <value xsi:type="sensinactmapping:PathSource">
+          <path xsi:type="core:Attribute" href="contract-zigbee.xmi#zigbee.Occupancy.occupancy"/>
+        </value>
+        <conversion xsi:type="mattermapping:FunctionConversion" function="occupancyBitmap"/>
+      </ownedElement>
+    </ownedElement>
+    <ownedElement xsi:type="mattermapping:ClusterMapping" name="powerSource" contract="zigbee.Battery" optional="true">
+      <cluster href="resource-matter.xmi#matter.PowerSource"/>
+      <sourceClass href="contract-zigbee.xmi#zigbee.Battery"/>
+      <ownedElement xsi:type="mattermapping:AttributeMapping" name="batPercentRemaining">
+        <attribute href="resource-matter.xmi#matter.PowerSource.batPercentRemaining"/>
+        <value xsi:type="sensinactmapping:PathSource">
+          <path xsi:type="core:Attribute" href="contract-zigbee.xmi#zigbee.Battery.batteryPercentage"/>
+        </value>
+        <conversion xsi:type="mattermapping:LinearConversion" factor="2" round="true" minimum="0" maximum="200"/>
+      </ownedElement>
+    </ownedElement>
+  </ownedElement>
+  <ownedElement xsi:type="mattermapping:DeviceMapping" name="zigbee-illuminance" endpointSuffix="illuminance" label="Light level">
+    <deviceType href="resource-matter.xmi#matter.device.LightSensor"/>
+    <sourceClass href="contract-zigbee.xmi#zigbee.Illuminance"/>
+    <sourceClass href="contract-zigbee.xmi#zigbee.Battery"/>
+    <selection>
+      <requiredContract>zigbee.Illuminance</requiredContract>
+    </selection>
+    <ownedElement xsi:type="mattermapping:ClusterMapping" name="illuminanceMeasurement" contract="zigbee.Illuminance">
+      <cluster href="resource-matter.xmi#matter.IlluminanceMeasurement"/>
+      <sourceClass href="contract-zigbee.xmi#zigbee.Illuminance"/>
+      <ownedElement xsi:type="mattermapping:AttributeMapping" name="measuredValue">
+        <attribute href="resource-matter.xmi#matter.IlluminanceMeasurement.measuredValue"/>
+        <value xsi:type="sensinactmapping:PathSource">
+          <path xsi:type="core:Attribute" href="contract-zigbee.xmi#zigbee.Illuminance.illuminance"/>
+        </value>
+        <conversion xsi:type="mattermapping:FunctionConversion" function="luxToMatter"/>
+      </ownedElement>
+    </ownedElement>
+    <ownedElement xsi:type="mattermapping:ClusterMapping" name="powerSource" contract="zigbee.Battery" optional="true">
+      <cluster href="resource-matter.xmi#matter.PowerSource"/>
+      <sourceClass href="contract-zigbee.xmi#zigbee.Battery"/>
+      <ownedElement xsi:type="mattermapping:AttributeMapping" name="batPercentRemaining">
+        <attribute href="resource-matter.xmi#matter.PowerSource.batPercentRemaining"/>
+        <value xsi:type="sensinactmapping:PathSource">
+          <path xsi:type="core:Attribute" href="contract-zigbee.xmi#zigbee.Battery.batteryPercentage"/>
+        </value>
+        <conversion xsi:type="mattermapping:LinearConversion" factor="2" round="true" minimum="0" maximum="200"/>
+      </ownedElement>
+    </ownedElement>
+  </ownedElement>
+</core:Package>

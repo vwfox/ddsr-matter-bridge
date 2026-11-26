@@ -175,11 +175,29 @@ export class DdsrCatalog {
   }
 }
 
-/** Reads the getState of one contract of a device and gives the values. */
-export async function readContract(device: DdsrDevice, contract: string, fetcher: typeof fetch = fetch): Promise<Values> {
+/** Reads the getState answer of one contract of a device (as the runtime sends it). */
+export async function readState(device: DdsrDevice, contract: string, fetcher: typeof fetch = fetch): Promise<unknown> {
   const op = operationOf(device, contract, 'getState');
   if (!op) throw new Error(`${device.id} has no ${contract}.getState`);
-  return extract(contract, await callOperation(op, {}, fetcher));
+  return callOperation(op, {}, fetcher);
+}
+
+/** Reads the getState of one contract of a device and gives the values of the fixed table. */
+export async function readContract(device: DdsrDevice, contract: string, fetcher: typeof fetch = fetch): Promise<Values> {
+  return extract(contract, await readState(device, contract, fetcher));
+}
+
+/**
+ * The state object of a getState answer: the Zigbee and Shelly runtimes wrap it
+ * ({model, capabilities, operations, state: {...}}), the Matter runtime does not.
+ * The paths of the device mappings start at this object (an instance of the contract class).
+ */
+export function unwrapState(answer: unknown): Record<string, unknown> {
+  if (!answer || typeof answer !== 'object' || Array.isArray(answer)) return {};
+  const a = answer as Record<string, unknown>;
+  const inner = a.state;
+  if (inner && typeof inner === 'object' && !Array.isArray(inner) && ('capabilities' in a || 'operations' in a || 'model' in a)) return inner as Record<string, unknown>;
+  return a;
 }
 
 /** Calls contract.operation on a device. */
@@ -199,8 +217,8 @@ export interface WatchOptions {
   pollMs: number;
   fetcher?: typeof fetch;
   log?: Log;
-  /** The values of a contract after a read. */
-  onValues: (contract: string, values: Values) => void;
+  /** The getState answer of a contract after a read. */
+  onState: (contract: string, answer: unknown) => void;
   /** A read failed (the device does not answer its runtime) or worked again (error undefined). */
   onHealth: (error?: string) => void;
 }
@@ -222,11 +240,11 @@ export function watchDevice(device: DdsrDevice, contracts: string[], options: Wa
   const readOne = (contract: string): Promise<void> => {
     const running = pending.get(contract);
     if (running) return running;
-    const p = readContract(device, contract, fetcher)
-      .then((values) => {
+    const p = readState(device, contract, fetcher)
+      .then((answer) => {
         if (closed) return;
         if (failing) { failing = false; options.onHealth(undefined); }
-        options.onValues(contract, values);
+        options.onState(contract, answer);
       })
       .catch((error) => {
         if (closed) return;

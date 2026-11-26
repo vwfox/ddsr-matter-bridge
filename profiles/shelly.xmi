@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Shelly runtime: a switch output is a plug; with a color light (RGBW2) it is an on/off light. -->
+<core:Package xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:core="http://www.omg.org/spec/CWM/1.1/objectmodel/core"
+    xmlns:mattermapping="https://www.daanse.org/spec/org.eclipse.daanse.cwm.model.daanse.mapping.matter"
+    xmlns:sensinactmapping="https://www.daanse.org/spec/org.eclipse.daanse.cwm.model.daanse.mapping.sensinact"
+    name="shelly">
+  <ownedElement xsi:type="mattermapping:DeviceMapping" name="shelly-switch" priority="10" exclusiveGroup="actuator">
+    <deviceType href="resource-matter.xmi#matter.device.OnOffPlugInUnit"/>
+    <sourceClass href="contract-shelly.xmi#shelly.Switch"/>
+    <selection>
+      <requiredContract>shelly.Switch</requiredContract>
+    </selection>
+    <ownedElement xsi:type="mattermapping:ClusterMapping" name="onOff" contract="shelly.Switch">
+      <cluster href="resource-matter.xmi#matter.OnOff"/>
+      <sourceClass href="contract-shelly.xmi#shelly.Switch"/>
+      <ownedElement xsi:type="mattermapping:AttributeMapping" name="onOff">
+        <attribute href="resource-matter.xmi#matter.OnOff.onOff"/>
+        <value xsi:type="sensinactmapping:PathSource">
+          <path xsi:type="core:Attribute" href="contract-shelly.xmi#shelly.Switch.state"/>
+        </value>
+      </ownedElement>
+      <ownedElement xsi:type="mattermapping:CommandMapping" name="on">
+        <command href="resource-matter.xmi#matter.OnOff.on()"/>
+        <operation href="contract-shelly.xmi#shelly.Switch.on()"/>
+      </ownedElement>
+      <ownedElement xsi:type="mattermapping:CommandMapping" name="off">
+        <command href="resource-matter.xmi#matter.OnOff.off()"/>
+        <operation href="contract-shelly.xmi#shelly.Switch.off()"/>
+      </ownedElement>
+    </ownedElement>
+  </ownedElement>
+  <ownedElement xsi:type="mattermapping:DeviceMapping" name="shelly-rgbw-light" priority="20" exclusiveGroup="actuator">
+    <deviceType href="resource-matter.xmi#matter.device.OnOffLight"/>
+    <sourceClass href="contract-shelly.xmi#shelly.Switch"/>
+    <sourceClass href="contract-shelly.xmi#shelly.ColorLight"/>
+    <selection>
+      <requiredContract>shelly.Switch</requiredContract>
+      <requiredContract>shelly.ColorLight</requiredContract>
+    </selection>
+    <ownedElement xsi:type="mattermapping:ClusterMapping" name="onOff" contract="shelly.Switch">
+      <cluster href="resource-matter.xmi#matter.OnOff"/>
+      <sourceClass href="contract-shelly.xmi#shelly.Switch"/>
+      <ownedElement xsi:type="mattermapping:AttributeMapping" name="onOff">
+        <attribute href="resource-matter.xmi#matter.OnOff.onOff"/>
+        <value xsi:type="sensinactmapping:PathSource">
+          <path xsi:type="core:Attribute" href="contract-shelly.xmi#shelly.Switch.state"/>
+        </value>
+      </ownedElement>
+      <ownedElement xsi:type="mattermapping:CommandMapping" name="on">
+        <command href="resource-matter.xmi#matter.OnOff.on()"/>
+        <operation href="contract-shelly.xmi#shelly.Switch.on()"/>
+      </ownedElement>
+      <ownedElement xsi:type="mattermapping:CommandMapping" name="off">
+        <command href="resource-matter.xmi#matter.OnOff.off()"/>
+        <operation href="contract-shelly.xmi#shelly.Switch.off()"/>
+      </ownedElement>
+    </ownedElement>
+  </ownedElement>
+</core:Package>

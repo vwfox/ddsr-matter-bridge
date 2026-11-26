@@ -9,6 +9,7 @@ RUN npm init -y >/dev/null \
 COPY node_modules/@emfts ./node_modules/@emfts
 COPY package.json ./
 COPY model ./model
+COPY profiles ./profiles
 COPY src ./src
 ENV BRIDGE_DATA=/data
 VOLUME /data

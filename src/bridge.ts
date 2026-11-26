@@ -32,7 +32,11 @@ import type { BridgedFunction, Values } from './mapping.ts';
 import { truncateUtf8 } from './mapping.ts';
 
 /** A command from a Matter controller, as the bridge sends it to DDSR. */
-export type BridgeCommand = { kind: 'onOff'; on: boolean } | { kind: 'level'; level: number; withOnOff: boolean };
+/**
+ * A command from a Matter controller: cluster and command (Matter names, the command in
+ * camel case as resource.matter has it) and the command fields.
+ */
+export interface BridgeCommand { cluster: string; command: string; fields: Record<string, unknown> }
 
 /** Does the DDSR call of a command; throws when it fails. */
 export type CommandSink = (fn: BridgedFunction, command: BridgeCommand) => Promise<void>;
@@ -53,12 +57,12 @@ async function send(endpoint: object, command: BridgeCommand): Promise<void> {
 /** On/off of a plug: the DDSR call first, then the attribute. toggle() uses on() and off(). */
 class DdsrPlugOnOffServer extends OnOffPlugInUnitRequirements.OnOffServer {
   override async on() {
-    await send(this.endpoint, { kind: 'onOff', on: true });
+    await send(this.endpoint, { cluster: 'OnOff', command: 'on', fields: {} });
     await super.on();
   }
 
   override async off() {
-    await send(this.endpoint, { kind: 'onOff', on: false });
+    await send(this.endpoint, { cluster: 'OnOff', command: 'off', fields: {} });
     await super.off();
   }
 }
@@ -66,12 +70,12 @@ class DdsrPlugOnOffServer extends OnOffPlugInUnitRequirements.OnOffServer {
 /** On/off of a light (feature Lighting). */
 class DdsrLightOnOffServer extends OnOffLightRequirements.OnOffServer {
   override async on() {
-    await send(this.endpoint, { kind: 'onOff', on: true });
+    await send(this.endpoint, { cluster: 'OnOff', command: 'on', fields: {} });
     await super.on();
   }
 
   override async off() {
-    await send(this.endpoint, { kind: 'onOff', on: false });
+    await send(this.endpoint, { cluster: 'OnOff', command: 'off', fields: {} });
     await super.off();
   }
 }
@@ -81,8 +85,10 @@ class DdsrLightOnOffServer extends OnOffLightRequirements.OnOffServer {
  * level goes to DDSR at once (no transition in the bridge, the device does its own).
  */
 class DdsrLevelControlServer extends DimmableLightRequirements.LevelControlServer {
-  override async moveToLevelLogic(level: number, _transitionTime: number | null, withOnOff: boolean) {
-    await send(this.endpoint, { kind: 'level', level, withOnOff });
+  override async moveToLevelLogic(level: number, transitionTime: number | null, withOnOff: boolean) {
+    await send(this.endpoint, {
+      cluster: 'LevelControl', command: withOnOff ? 'moveToLevelWithOnOff' : 'moveToLevel', fields: { level, transitionTime: transitionTime ?? 0 },
+    });
     this.state.currentLevel = level;
     if (withOnOff) {
       const onOff = this.agent.get(DdsrLightOnOffServer);
@@ -146,6 +152,20 @@ function attributes(fn: BridgedFunction, v: Values): Record<string, Record<strin
     };
   }
   return out;
+}
+
+/** The values of the status page (mapping.ts Values) for an attribute patch. */
+export function valuesOfPatch(p: Record<string, Record<string, any>>): Values {
+  const v: Values = {};
+  if (p.onOff?.onOff !== undefined) v.onOff = p.onOff.onOff;
+  if (p.levelControl?.currentLevel !== undefined) v.level = p.levelControl.currentLevel;
+  if (p.temperatureMeasurement?.measuredValue !== undefined) v.temperature = p.temperatureMeasurement.measuredValue;
+  if (p.relativeHumidityMeasurement?.measuredValue !== undefined) v.humidity = p.relativeHumidityMeasurement.measuredValue;
+  if (p.booleanState?.stateValue !== undefined) v.contact = p.booleanState.stateValue;
+  if (p.occupancySensing?.occupancy !== undefined) v.occupied = !!p.occupancySensing.occupancy?.occupied;
+  if (p.illuminanceMeasurement?.measuredValue !== undefined) v.illuminance = p.illuminanceMeasurement.measuredValue;
+  if (p.powerSource?.batPercentRemaining !== undefined) v.battery = p.powerSource.batPercentRemaining;
+  return v;
 }
 
 export interface BridgeOptions {
@@ -252,6 +272,25 @@ export class MatterBridge {
   }
 
   /** Writes values from DDSR to the Matter attributes. */
+  /**
+   * Writes attribute values of a device mapping (behavior id -> attribute -> value, e.g.
+   * { onOff: { onOff: true } }); clusters the endpoint does not have are left out.
+   */
+  async applyPatch(key: string, patch: Record<string, Record<string, unknown>>): Promise<void> {
+    const entry = this.endpoints.get(key);
+    if (!entry) return;
+    const known: Record<string, Record<string, unknown>> = {};
+    for (const [behavior, values] of Object.entries(patch)) if ((entry.endpoint.behaviors.supported as any)[behavior]) known[behavior] = { ...values };
+    // the charge level follows the percentage (the bridge rule of version 1)
+    const b = known.powerSource?.batPercentRemaining;
+    if (typeof b === 'number' && known.powerSource.batChargeLevel === undefined) {
+      known.powerSource.batChargeLevel = b < 20 ? PowerSource.BatChargeLevel.Critical : b < 40 ? PowerSource.BatChargeLevel.Warning : PowerSource.BatChargeLevel.Ok;
+    }
+    Object.assign(entry.values, valuesOfPatch(known));
+    entry.updated = new Date().toISOString();
+    if (Object.keys(known).length) await entry.endpoint.set(known as any);
+  }
+
   async apply(key: string, values: Values): Promise<void> {
     const entry = this.endpoints.get(key);
     if (!entry) return;

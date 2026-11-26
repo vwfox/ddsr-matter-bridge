@@ -7,7 +7,15 @@
  * with the contracts in "catalog", one ServiceProvider per implementation, REST
  * flavors whose operationFlavors refer to the contract operations).
  */
+import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+
+/** The payload models of the fake runtimes (test fixtures written for the bridge), by nsURI. */
+export const FIXTURE_MODELS: Record<string, string> = {
+  'urn:zigbee-model:core:1.0': new URL('./fixtures/models/zigbee.ecore', import.meta.url).pathname,
+  'urn:shelly-model:core:1.0': new URL('./fixtures/models/shelly.ecore', import.meta.url).pathname,
+};
+const MODEL_OF: Partial<Record<Family, string>> = { zigbee: 'urn:zigbee-model:core:1.0', shelly: 'urn:shelly-model:core:1.0' };
 
 export type Family = 'zigbee' | 'shelly' | 'matter' | 'victron';
 
@@ -52,6 +60,9 @@ export class FakeDdsr {
   /** Every operation call except getState and stateChanges: device id, operation, body. */
   readonly calls: { id: string; operation: string; body: any }[] = [];
   catalogReads = 0;
+  /** The broker serves the payload models (GET /models?nsURI=...); false: HTTP 404 as an old broker. */
+  serveModels = true;
+  modelReads = 0;
   private server?: Server;
   private readonly eventClients = new Set<ServerResponse>();
   private readonly streams = new Set<{ id: string; cluster: string; res: ServerResponse }>();
@@ -130,7 +141,7 @@ export class FakeDdsr {
       const ret = o.name === 'getState' ? `<returnValue name="state" type="State"/>`
         : o.delivery ? `<returnValue name="state" upperBound="-1" delivery="${o.delivery}"/>` : '';
       return `      <operations name="${o.name}">${params}${ret}</operations>`;
-    }).join('\n')}\n    </catalog>`).join('\n');
+    }).join('\n')}${MODEL_OF[c.family] ? `\n      <models nsURI="${MODEL_OF[c.family]}" fingerprint="fp1:test"/>` : ''}\n    </catalog>`).join('\n');
     const providers = devices.map((d) => {
       const refs = d.contracts.map((c) => `/0/@catalog.${index(d.family, c)}`).join(' ');
       const flavors = d.contracts.flatMap((c) => {
@@ -179,6 +190,14 @@ ${providers}
       this.catalogReads++;
       res.writeHead(200, { 'content-type': 'application/xml' });
       res.end(this.catalog());
+      return;
+    }
+    if (path === '/ddsr/rest/models' || path === '/ddsr/rest/models/') {
+      const file = FIXTURE_MODELS[url.searchParams.get('nsURI') ?? ''];
+      if (!this.serveModels || !file) { json(404, { error: 'no such model' }); return; }
+      this.modelReads++;
+      res.writeHead(200, { 'content-type': 'application/xml' });
+      res.end(readFileSync(file, 'utf8'));
       return;
     }
     if (path === '/ddsr/rest/events/' || path === '/ddsr/rest/events') {

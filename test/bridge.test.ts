@@ -108,6 +108,17 @@ describe('bridge with fake DDSR and a local matter.js controller', () => {
     assert.ok(fake.eventListeners >= 1, 'the bridge listens to the registry events');
   });
 
+  it('mapping: the profiles map the Zigbee and Shelly devices, the Matter plug uses the fixed table (fallback, logged)', () => {
+    const source = (key: string) => app.bridge.endpoints.get(key)!.fn.source;
+    assert.equal(source(LIGHT), 'profile zigbee-lights.xmi/zigbee-dimmable-light');
+    assert.equal(source(CONTACT), 'profile zigbee-sensors.xmi/zigbee-contact');
+    assert.equal(source(RELAY), 'profile shelly.xmi/shelly-switch');
+    assert.equal(source(MATTER_PLUG), 'fixed table');
+    assert.deepEqual(app.runtime.plan.fallback, ['matter:77/1']);
+    assert.ok(lines.some((l) => l === 'mapping: no profile maps matter:77/1: fixed table (fallback)'), lines.join('\n'));
+    assert.ok(fake.modelReads >= 2, 'the payload models come from the broker');
+  });
+
   it('status page: pairing code and QR code while not commissioned', async () => {
     const s = await (await fetch(`http://127.0.0.1:${HTTP_PORT}/api/status`)).json() as any;
     assert.equal(s.commissioned, false);

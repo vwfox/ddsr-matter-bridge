@@ -15,6 +15,7 @@
 import { createHash } from 'node:crypto';
 import type { DdsrDevice } from './catalog.ts';
 import { matchesRule, type BridgeConfig, type DeviceType } from './config.ts';
+import { choose, type CompiledDeviceMapping } from './cwm/mapping-model.ts';
 
 /** Contracts with on/off: the operations on and off and a getState. */
 export const ONOFF = ['zigbee.OnOff', 'shelly.Switch', 'matter.OnOff'];
@@ -55,6 +56,10 @@ export interface BridgedFunction {
   levelContract?: string;
   /** The battery contract of the device, when it has one. */
   batteryContract?: string;
+  /** The device mapping (from a profile) the function comes from; unset: the fixed table (fallback). */
+  mapping?: CompiledDeviceMapping;
+  /** Where the function comes from: "profile <file>/<mapping>" or "fixed table". */
+  source: string;
 }
 
 export interface SkippedDevice {
@@ -67,6 +72,8 @@ export interface SkippedDevice {
 export interface Plan {
   bridged: BridgedFunction[];
   skipped: SkippedDevice[];
+  /** Ids of the devices that no profile maps and the fixed table bridges (fallback). */
+  fallback: string[];
 }
 
 const first = (device: DdsrDevice, family: string[]): string | undefined => family.find((c) => device.contracts.includes(c));
@@ -133,17 +140,54 @@ export function functionsOf(device: DdsrDevice, config: BridgeConfig): BridgedFu
     if (override === 'dimmable' && level) type = 'dimmable';
     out.push({
       key: endpointKey(device.id), uniqueId: uniqueIdOf(device.id), serialNumber: truncateUtf8(device.id, 32), deviceId: device.id, type, name, contract: onOff,
-      levelContract: type === 'dimmable' ? level : undefined, batteryContract,
+      levelContract: type === 'dimmable' ? level : undefined, batteryContract, source: 'fixed table',
     });
   }
   const sensors = SENSORS.map(([type, family]) => ({ type, contract: first(device, family) }))
     .filter((s): s is { type: DeviceType; contract: string } => !!s.contract);
   for (const { type, contract } of sensors) {
     out.push({
-      key: endpointKey(device.id, type), uniqueId: uniqueIdOf(device.id, type), serialNumber: truncateUtf8(`${device.id}#${type}`, 32), deviceId: device.id, type, name, contract, batteryContract,
+      key: endpointKey(device.id, type), uniqueId: uniqueIdOf(device.id, type), serialNumber: truncateUtf8(`${device.id}#${type}`, 32), deviceId: device.id, type, name, contract, batteryContract, source: 'fixed table',
     });
   }
   if (out.length > 1) for (const f of out) f.name = `${name} ${LABEL[f.type]}`;
+  for (const f of out) f.name = truncateUtf8(f.name, 32);
+  return out;
+}
+
+/**
+ * The functions of one DDSR device from the device mappings of the profiles: of each
+ * exclusive group the mapping with the highest priority, and every mapping without a
+ * group (cwm/mapping-model.ts choose). The configuration type (plug, light, dimmable)
+ * changes the device type of an on/off mapping; plug and light drop LevelControl.
+ */
+export function functionsFromProfiles(device: DdsrDevice, config: BridgeConfig, mappings: CompiledDeviceMapping[]): BridgedFunction[] {
+  const override = config.devices[device.id]?.type;
+  const name = deviceName(device, config);
+  const out: BridgedFunction[] = [];
+  const labels: string[] = [];
+  for (const chosen of choose(mappings, device)) {
+    let kind = chosen.kind as DeviceType;
+    let clusters = chosen.clusters.filter((c) => !c.optional || device.contracts.includes(c.contract));
+    const hasLevel = clusters.some((c) => c.cluster === 'LevelControl');
+    if (override && ['plug', 'light', 'dimmable'].includes(kind)) {
+      kind = override === 'dimmable' ? (hasLevel ? 'dimmable' : kind) : override;
+      if (kind !== 'dimmable') clusters = clusters.filter((c) => c.cluster !== 'LevelControl');
+    }
+    const main = clusters.find((c) => !c.optional);
+    if (!main) continue;
+    const suffix = chosen.suffix ?? '';
+    out.push({
+      key: endpointKey(device.id, suffix), uniqueId: uniqueIdOf(device.id, suffix),
+      serialNumber: truncateUtf8(suffix ? `${device.id}#${suffix}` : device.id, 32),
+      deviceId: device.id, type: kind, name, contract: main.contract,
+      levelContract: clusters.find((c) => c.cluster === 'LevelControl')?.contract,
+      batteryContract: clusters.find((c) => c.cluster === 'PowerSource')?.contract,
+      mapping: { ...chosen, kind: kind as CompiledDeviceMapping['kind'], clusters }, source: `profile ${chosen.profile}/${chosen.name}`,
+    });
+    labels.push(chosen.label ?? LABEL[kind]);
+  }
+  if (out.length > 1) out.forEach((f, i) => { f.name = `${name} ${labels[i]}`; });
   for (const f of out) f.name = truncateUtf8(f.name, 32);
   return out;
 }
@@ -152,10 +196,16 @@ export function functionsOf(device: DdsrDevice, config: BridgeConfig): BridgedFu
 export const isOwnMatter = (device: DdsrDevice): boolean =>
   device.id.startsWith('matter:') || device.properties['matter.nodeId'] !== undefined;
 
-/** Decides for every device of the catalog: bridged (with its functions) or skipped (with the reason). */
-export function plan(devices: DdsrDevice[], config: BridgeConfig): Plan {
+/**
+ * Decides for every device of the catalog: bridged (with its functions) or skipped (with
+ * the reason). With device mappings (profiles) a device gets the functions of the mappings
+ * that select it; a device that no mapping selects gets the fixed table of this module as
+ * fallback (listed in Plan.fallback). Without mappings (undefined) every device uses the fixed table.
+ */
+export function plan(devices: DdsrDevice[], config: BridgeConfig, mappings?: CompiledDeviceMapping[]): Plan {
   const bridged: BridgedFunction[] = [];
   const skipped: SkippedDevice[] = [];
+  const fallback: string[] = [];
   for (const device of devices) {
     const own = config.devices[device.id];
     const skip = (reason: string) => skipped.push({ id: device.id, name: deviceName(device, config), contracts: device.contracts, reason });
@@ -169,11 +219,15 @@ export function plan(devices: DdsrDevice[], config: BridgeConfig): Plan {
       const rule = config.exclude.find((r) => matchesRule(device, r));
       if (rule) { skip(`excluded by the rule "${rule}"`); continue; }
     }
-    const functions = functionsOf(device, config);
+    let functions = mappings ? functionsFromProfiles(device, config, mappings) : [];
+    if (!functions.length) {
+      functions = functionsOf(device, config);
+      if (functions.length && mappings) fallback.push(device.id);
+    }
     if (!functions.length) { skip(skipReason(device)); continue; }
     bridged.push(...functions);
   }
-  return { bridged, skipped };
+  return { bridged, skipped, fallback };
 }
 
 /** The values the bridge shows in Matter, in Matter units. */

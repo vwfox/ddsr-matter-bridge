@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { MatterBridge } from './bridge.ts';
 import type { BridgeConfig } from './config.ts';
 import { DdsrCatalog, type Log } from './ddsr.ts';
+import { BUILTIN_PROFILES, ProfileSet } from './profiles.ts';
 import { BridgeRuntime } from './runtime.ts';
 import { startStatusServer } from './status.ts';
 
@@ -54,6 +55,12 @@ export interface AppOptions {
   /** Listen to the registry events of the broker (default true). */
   events?: boolean;
   catalogMs?: number;
+  /** More profile directories after the built-in profiles/ (a file of the same name replaces a built-in one). */
+  profileDirs?: string[];
+  /** Directory with payload models (*.ecore) used before the broker is asked. */
+  modelDir?: string;
+  /** Use the mapping profiles (default true); false: only the fixed table. */
+  profiles?: boolean;
   fetcher?: typeof fetch;
   log?: Log;
 }
@@ -76,7 +83,10 @@ export async function startApp(o: AppOptions): Promise<App> {
     storagePath: join(o.dataDir, 'matter'), port: o.matterPort, passcode: identity.passcode, discriminator: identity.discriminator,
     netInterface: o.netInterface, name: o.name, serialNumber: identity.serialNumber, uniqueId: identity.uniqueId,
   }, (fn, command) => runtime!.command(fn, command));
-  runtime = new BridgeRuntime({ bridge, catalog, config: o.config, fetcher: o.fetcher, log });
+  const profiles = o.profiles === false ? undefined : new ProfileSet({
+    dirs: [BUILTIN_PROFILES, ...(o.profileDirs ?? [])], modelDir: o.modelDir, broker: o.broker, fetcher: o.fetcher, log,
+  });
+  runtime = new BridgeRuntime({ bridge, catalog, config: o.config, profiles, fetcher: o.fetcher, log });
   await bridge.create();
   // endpoints first, then the node goes online with all of them
   await runtime.start();

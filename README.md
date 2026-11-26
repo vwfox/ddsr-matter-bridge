@@ -65,6 +65,28 @@ Die Zuordnung ergibt sich aus den Contracts einer DDSR-Implementierung (Stand Pi
 Zigbee-Netzwerk, 5 Broker-Dienste. Namen sind auf 32 Byte gekürzt (Matter-Grenze) –
 bessere Namen über `devices.<id>.name` in der Konfiguration. Aktuell ausgeben: `npm run dry-run` (siehe unten).
 
+## Mapping-Profile (CWM-Stil)
+
+Seit dem zweiten Stand kommt die Zuordnung nicht mehr aus einer festen Tabelle im Code, sondern aus
+**Mapping-Profilen**: XMI-Dateien nach dem Metamodell `mapping.matter` (Vorbild `mapping.sensinact` aus
+`org.eclipse.daanse.cwm`). Details, Beispiel-XMI und Anleitung: **[docs/mapping.md](docs/mapping.md)**.
+
+- Mitgeliefert in `profiles/`: `zigbee-lights.xmi`, `zigbee-sensors.xmi`, `shelly.xmi` (bilden genau
+  die Tabelle oben ab).
+- Eigene Profile nach `<BRIDGE_DATA>/profiles/` (oder `BRIDGE_PROFILES`); gleichnamige Dateien ersetzen
+  die mitgelieferten. Die Pro-Gerät-Konfiguration (`name`, `type`, `include`, `exclude`) gilt weiterhin
+  und hat Vorrang.
+- Die Payload-Modelle (Ecore) der Runtimes holt die Bridge beim Broker (`GET /models?nsURI=…`, nur
+  für Contracts, die ein Profil nennt) und importiert sie nach CWM. Alternativ: `*.ecore` in
+  `<BRIDGE_DATA>/models/` (oder `BRIDGE_MODELS`).
+- Der Validator (Regeln M0–M8) prüft jedes Profil beim Start; fehlerhafte DeviceMappings werden nicht
+  benutzt, die Befunde stehen im Log und auf der Statusseite.
+- **Rückfall:** Ein Gerät ohne passendes gültiges Profil wird mit der festen Tabelle der Version 1
+  gebrückt (Log: `mapping: no profile maps …: fixed table (fallback)`). Heute nur `matter:*` mit
+  `includeMatter`. `BRIDGE_MAPPING=table` schaltet die Profile ab.
+- `npm run export -- <verzeichnis>` schreibt die Profile als CWM-TransformationMaps (Zustand und
+  Befehle als inverse Tasks) und die importierten Contract-Modelle als XMI.
+
 ## Lokal starten
 
 Voraussetzungen: Node 22 (`--experimental-strip-types`), `~/dev2/EMFTs/emfts` gebaut (`dist/`).
@@ -105,6 +127,9 @@ Kein Name beginnt mit `MATTER_`: matter.js liest jede `MATTER_*`-Variable in sei
 | `BRIDGE_NAME` | Name der Bridge in Apple Home | `DDSR Bridge` |
 | `BRIDGE_EVENTS` | Registry-Events des Brokers (SSE `/events/`) hören | `true` |
 | `BRIDGE_CATALOG_MS` | Katalog zusätzlich periodisch lesen (ms) | `60000` |
+| `BRIDGE_PROFILES` | eigene Mapping-Profile (`*.xmi`) | `<BRIDGE_DATA>/profiles` |
+| `BRIDGE_MODELS` | Payload-Modelle (`*.ecore`), vor dem Broker gefragt | `<BRIDGE_DATA>/models` |
+| `BRIDGE_MAPPING` | `profiles` oder `table` (nur feste Tabelle) | `profiles` |
 | `BRIDGE_LOG_LEVEL` | matter.js-Loglevel | `notice` |
 
 Das Datenverzeichnis **nicht löschen**: Darin liegt die Fabric. Ohne sie muss Apple Home die Bridge
@@ -198,7 +223,10 @@ nicht beide gleichzeitig laufen lassen!) oder in Apple Home entfernen und neu ko
 npm test
 ```
 
-- `test/mapping.test.ts`: Katalog lesen, Zuordnung, Regeln, Wertumrechnung, Registry-Events.
+- `test/mapping.test.ts`: Katalog lesen, Zuordnung (feste Tabelle), Regeln, Wertumrechnung, Registry-Events.
+- `test/cwm.test.ts`: Ecore→CWM-Import, resource.matter aus matter.js, Validator (gültige und kaputte
+  Profile), Export nach CWM, Zustand und Befehle über das Mapping, Plan mit Profilen = Plan mit Tabelle,
+  Rückfall ohne Payload-Modelle. Payload-Modelle der Tests: eigene Fixtures in `test/fixtures/models/`.
 - `test/bridge.test.ts`: ganze Bridge gegen ein **Fake-DDSR** (Broker + Runtimes im Speicher,
   `test/fake-ddsr.ts`) und ein **matter.js-Controller im Test**, der die Bridge lokal koppelt
   (wie Apple Home) und Befehle schickt: Befehl → DDSR-Aufruf, DDSR-Änderung → Attribut (Polling und
@@ -223,3 +251,8 @@ npm test
   die Bridge führt sie zusammen.
 - Zertifizierung/Hersteller-Id: Test-Vendor `0xFFF1` (Warnung in Apple Home).
 - Auf dem Pi noch nicht gelaufen; mDNS-Erreichbarkeit vom iPhone ins VLAN 60 prüfen.
+- **Mapping-Profile:** Profile für `matter.*`-Contracts fehlen absichtlich (bräuchten emf.matter-Klassen);
+  `FunctionConversion` kennt nur eingebaute Funktionen; `TypeMappingConversion` wendet nur einfache
+  Typumwandlungen an; die Profile werden nur beim Start/bei neuen Payload-Modellen geladen (Änderung →
+  Neustart). Der Zigbee-/Shelly-Umschlag `{model, capabilities, operations, state}` ist eine Regel der
+  Bridge, nicht im Modell beschrieben.

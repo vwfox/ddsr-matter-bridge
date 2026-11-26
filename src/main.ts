@@ -11,6 +11,9 @@
  *   BRIDGE_NAME         name of the bridge in Apple Home                                       default DDSR Bridge
  *   BRIDGE_EVENTS       listen to the registry events of the broker (true|false)               default true
  *   BRIDGE_CATALOG_MS   catalog read interval in ms                                            default 60000
+ *   BRIDGE_PROFILES     directory of own mapping profiles (*.xmi), after the built-in ones     default <BRIDGE_DATA>/profiles
+ *   BRIDGE_MODELS       directory of payload models (*.ecore) used before the broker is asked  default <BRIDGE_DATA>/models
+ *   BRIDGE_MAPPING      profiles | table (table: only the fixed table of version 1)            default profiles
  *   BRIDGE_LOG_LEVEL    matter.js log level (debug, info, notice, warn, error)                 default notice
  */
 import { Logger } from '@matter/main';
@@ -41,6 +44,9 @@ const app = await startApp({
   name: env('BRIDGE_NAME', 'DDSR Bridge'),
   events: env('BRIDGE_EVENTS', 'true') !== 'false',
   catalogMs: Number(env('BRIDGE_CATALOG_MS', '60000')),
+  profileDirs: [env('BRIDGE_PROFILES', join(dataDir, 'profiles'))],
+  modelDir: env('BRIDGE_MODELS', join(dataDir, 'models')),
+  profiles: env('BRIDGE_MAPPING', 'profiles') !== 'table',
   log,
 });
 const p = app.bridge.pairing();

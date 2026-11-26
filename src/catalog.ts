@@ -41,6 +41,8 @@ export interface DdsrDevice {
   tags: string[];
   properties: Record<string, string>;
   operations: DdsrOperation[];
+  /** The payload models (nsURI) each contract pins (ServiceInterface.models), by contract name. */
+  models: Record<string, string[]>;
 }
 
 const xmi = new XMIResourceFactory();
@@ -153,6 +155,9 @@ function deviceOf(implementation: EObject): DdsrDevice {
     tags: all<string>(implementation, 'tags').map(String),
     properties,
     operations: operationsOf(implementation),
+    models: Object.fromEntries(all(implementation, 'serviceInterfaces').map((c) => [
+      String(get(c, 'name') ?? ''), all(c, 'models').map((m) => String(get(m, 'nsURI') ?? '')).filter(Boolean),
+    ])),
   };
 }
 
@@ -181,6 +186,7 @@ export function readCatalog(document: string): DdsrDevice[] {
     for (const c of device.contracts) if (!before.contracts.includes(c)) before.contracts.push(c);
     for (const t of device.tags) if (!before.tags.includes(t)) before.tags.push(t);
     Object.assign(before.properties, { ...device.properties, ...before.properties });
+    for (const [c, m] of Object.entries(device.models)) before.models[c] = [...new Set([...(before.models[c] ?? []), ...m])];
     const keys = new Set(before.operations.map((o) => `${o.contract}.${o.operation}`));
     before.operations.push(...device.operations.filter((o) => !keys.has(`${o.contract}.${o.operation}`)));
   }
@@ -193,6 +199,15 @@ export async function fetchCatalog(broker: string, fetcher: typeof fetch = fetch
   const response = await fetcher(url, { headers: { accept: 'application/xml' }, signal: AbortSignal.timeout(timeoutMs) });
   if (!response.ok) throw new Error(`GET ${url}: HTTP ${response.status}`);
   return readCatalog(await response.text());
+}
+
+/** Reads a payload model (Ecore XMI) of the broker: GET <broker>/models?nsURI=<nsURI>; undefined when the broker has none. */
+export async function fetchModel(broker: string, nsURI: string, fetcher: typeof fetch = fetch, timeoutMs = 15000): Promise<string | undefined> {
+  const url = `${broker.replace(/\/+$/, '')}/models?nsURI=${encodeURIComponent(nsURI)}`;
+  const response = await fetcher(url, { headers: { accept: 'application/xml' }, signal: AbortSignal.timeout(timeoutMs) });
+  if (response.status === 404) return undefined;
+  if (!response.ok) throw new Error(`GET ${url}: HTTP ${response.status}`);
+  return response.text();
 }
 
 /** The operation contract.operation of a device, or undefined. */

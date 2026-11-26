@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Zigbee runtime: on/off devices. A device with a level is a dimmable light, a device with color (temperature) an on/off light, every other on/off device a plug. -->
+<core:Package xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:core="http://www.omg.org/spec/CWM/1.1/objectmodel/core"
+    xmlns:mattermapping="https://www.daanse.org/spec/org.eclipse.daanse.cwm.model.daanse.mapping.matter"
+    xmlns:sensinactmapping="https://www.daanse.org/spec/org.eclipse.daanse.cwm.model.daanse.mapping.sensinact"
+    name="zigbee-lights">
+  <ownedElement xsi:type="mattermapping:DeviceMapping" name="zigbee-dimmable-light" priority="30" exclusiveGroup="actuator">
+    <deviceType href="resource-matter.xmi#matter.device.DimmableLight"/>
+    <sourceClass href="contract-zigbee.xmi#zigbee.OnOff"/>
+    <sourceClass href="contract-zigbee.xmi#zigbee.Level"/>
+    <selection>
+      <requiredContract>zigbee.OnOff</requiredContract>
+      <requiredContract>zigbee.Level</requiredContract>
+    </selection>
+    <ownedElement xsi:type="mattermapping:ClusterMapping" name="onOff" contract="zigbee.OnOff">
+      <cluster href="resource-matter.xmi#matter.OnOff"/>
+      <sourceClass href="contract-zigbee.xmi#zigbee.OnOff"/>
+      <ownedElement xsi:type="mattermapping:AttributeMapping" name="onOff">
+        <attribute href="resource-matter.xmi#matter.OnOff.onOff"/>
+        <value xsi:type="sensinactmapping:PathSource">
+          <path xsi:type="core:Attribute" href="contract-zigbee.xmi#zigbee.OnOff.state"/>
+        </value>
+      </ownedElement>
+      <ownedElement xsi:type="mattermapping:CommandMapping" name="on">
+        <command href="resource-matter.xmi#matter.OnOff.on()"/>
+        <operation href="contract-zigbee.xmi#zigbee.OnOff.on()"/>
+      </ownedElement>
+      <ownedElement xsi:type="mattermapping:CommandMapping" name="off">
+        <command href="resource-matter.xmi#matter.OnOff.off()"/>
+        <operation href="contract-zigbee.xmi#zigbee.OnOff.off()"/>
+      </ownedElement>
+    </ownedElement>
+    <ownedElement xsi:type="mattermapping:ClusterMapping" name="levelControl" contract="zigbee.Level">
+      <cluster href="resource-matter.xmi#matter.LevelControl"/>
+      <sourceClass href="contract-zigbee.xmi#zigbee.Level"/>
+      <ownedElement xsi:type="mattermapping:AttributeMapping" name="currentLevel">
+        <attribute href="resource-matter.xmi#matter.LevelControl.currentLevel"/>
+        <value xsi:type="sensinactmapping:PathSource">
+          <path xsi:type="core:Attribute" href="contract-zigbee.xmi#zigbee.Level.brightness"/>
+        </value>
+        <conversion xsi:type="mattermapping:LinearConversion" round="true" minimum="1" maximum="254"/>
+      </ownedElement>
+      <ownedElement xsi:type="mattermapping:CommandMapping" name="moveToLevel">
+        <command href="resource-matter.xmi#matter.LevelControl.moveToLevel()"/>
+        <operation href="contract-zigbee.xmi#zigbee.Level.moveToLevel()"/>
+        <argument name="level">
+          <parameter href="contract-zigbee.xmi#zigbee.Level.moveToLevel().level"/>
+          <value xsi:type="mattermapping:ParameterSource"><field href="resource-matter.xmi#matter.LevelControl.moveToLevel().level"/></value>
+        </argument>
+        <argument name="transition">
+          <parameter href="contract-zigbee.xmi#zigbee.Level.moveToLevel().transition"/>
+          <value xsi:type="sensinactmapping:LiteralSource" literal="0"/>
+        </argument>
+      </ownedElement>
+      <ownedElement xsi:type="mattermapping:CommandMapping" name="moveToLevelWithOnOff">
+        <command href="resource-matter.xmi#matter.LevelControl.moveToLevelWithOnOff()"/>
+        <operation href="contract-zigbee.xmi#zigbee.Level.moveToLevel()"/>
+        <argument name="level">
+          <parameter href="contract-zigbee.xmi#zigbee.Level.moveToLevel().level"/>
+          <value xsi:type="mattermapping:ParameterSource"><field href="resource-matter.xmi#matter.LevelControl.moveToLevelWithOnOff().level"/></value>
+        </argument>
+        <argument name="transition">
+          <parameter href="contract-zigbee.xmi#zigbee.Level.moveToLevel().transition"/>
+          <value xsi:type="sensinactmapping:LiteralSource" literal="0"/>
+        </argument>
+      </ownedElement>
+    </ownedElement>
+  </ownedElement>
+  <ownedElement xsi:type="mattermapping:DeviceMapping" name="zigbee-onoff-light" priority="20" exclusiveGroup="actuator">
+    <deviceType href="resource-matter.xmi#matter.device.OnOffLight"/>
+    <sourceClass href="contract-zigbee.xmi#zigbee.OnOff"/>
+    <selection>
+      <requiredContract>zigbee.OnOff</requiredContract>
+      <anyContract>zigbee.ColorTemperature</anyContract>
+      <anyContract>zigbee.Color</anyContract>
+      <absentContract>zigbee.Level</absentContract>
+    </selection>
+    <ownedElement xsi:type="mattermapping:ClusterMapping" name="onOff" contract="zigbee.OnOff">
+      <cluster href="resource-matter.xmi#matter.OnOff"/>
+      <sourceClass href="contract-zigbee.xmi#zigbee.OnOff"/>
+      <ownedElement xsi:type="mattermapping:AttributeMapping" name="onOff">
+        <attribute href="resource-matter.xmi#matter.OnOff.onOff"/>
+        <value xsi:type="sensinactmapping:PathSource">
+          <path xsi:type="core:Attribute" href="contract-zigbee.xmi#zigbee.OnOff.state"/>
+        </value>
+      </ownedElement>
+      <ownedElement xsi:type="mattermapping:CommandMapping" name="on">
+        <command href="resource-matter.xmi#matter.OnOff.on()"/>
+        <operation href="contract-zigbee.xmi#zigbee.OnOff.on()"/>
+      </ownedElement>
+      <ownedElement xsi:type="mattermapping:CommandMapping" name="off">
+        <command href="resource-matter.xmi#matter.OnOff.off()"/>
+        <operation href="contract-zigbee.xmi#zigbee.OnOff.off()"/>
+      </ownedElement>
+    </ownedElement>
+  </ownedElement>
+  <ownedElement xsi:type="mattermapping:DeviceMapping" name="zigbee-plug" priority="10" exclusiveGroup="actuator">
+    <deviceType href="resource-matter.xmi#matter.device.OnOffPlugInUnit"/>
+    <sourceClass href="contract-zigbee.xmi#zigbee.OnOff"/>
+    <selection>
+      <requiredContract>zigbee.OnOff</requiredContract>
+    </selection>
+    <ownedElement xsi:type="mattermapping:ClusterMapping" name="onOff" contract="zigbee.OnOff">
+      <cluster href="resource-matter.xmi#matter.OnOff"/>
+      <sourceClass href="contract-zigbee.xmi#zigbee.OnOff"/>
+      <ownedElement xsi:type="mattermapping:AttributeMapping" name="onOff">
+        <attribute href="resource-matter.xmi#matter.OnOff.onOff"/>
+        <value xsi:type="sensinactmapping:PathSource">
+          <path xsi:type="core:Attribute" href="contract-zigbee.xmi#zigbee.OnOff.state"/>
+        </value>
+      </ownedElement>
+      <ownedElement xsi:type="mattermapping:CommandMapping" name="on">
+        <command href="resource-matter.xmi#matter.OnOff.on()"/>
+        <operation href="contract-zigbee.xmi#zigbee.OnOff.on()"/>
+      </ownedElement>
+      <ownedElement xsi:type="mattermapping:CommandMapping" name="off">
+        <command href="resource-matter.xmi#matter.OnOff.off()"/>
+        <operation href="contract-zigbee.xmi#zigbee.OnOff.off()"/>
+      </ownedElement>
+    </ownedElement>
+  </ownedElement>
+</core:Package>

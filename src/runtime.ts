@@ -8,12 +8,18 @@
  *   or gone) gets reachable = false; it stays in the bridge, so Apple Home keeps
  *   the room and the automations. When the device comes back, it is reachable again;
  * - a command from Matter is a DDSR call; after the call the device is read again.
+ *
+ * A function from a device mapping (profile) is evaluated through its compiled mapping
+ * (cwm/mapping-model.ts: stateOf, commandCall). A function of the fixed table (fallback)
+ * uses mapping.ts extract and levelCall.
  */
 import type { DdsrDevice } from './catalog.ts';
 import type { BridgeConfig } from './config.ts';
 import type { BridgeCommand, MatterBridge } from './bridge.ts';
-import { invoke, watchDevice, type DdsrCatalog, type Log } from './ddsr.ts';
-import { levelCall, plan, type BridgedFunction, type Plan, type Values } from './mapping.ts';
+import { commandCall, stateOf } from './cwm/mapping-model.ts';
+import { invoke, unwrapState, watchDevice, type DdsrCatalog, type Log } from './ddsr.ts';
+import { extract, levelCall, plan, type BridgedFunction, type Plan } from './mapping.ts';
+import type { ProfileSet } from './profiles.ts';
 
 interface Watched {
   device: DdsrDevice;
@@ -26,7 +32,9 @@ interface Watched {
 const NOT_IN_CATALOG = 'not in the DDSR catalog (withdrawn or runtime stopped)';
 
 export class BridgeRuntime {
-  plan: Plan = { bridged: [], skipped: [] };
+  plan: Plan = { bridged: [], skipped: [], fallback: [] };
+  readonly profiles?: ProfileSet;
+  private reportedFallback = '';
   private readonly watched = new Map<string, Watched>();
   private readonly devices = new Map<string, DdsrDevice>();
   private syncing: Promise<void> = Promise.resolve();
@@ -37,8 +45,9 @@ export class BridgeRuntime {
   private readonly log: Log;
   private unlisten?: () => void;
 
-  constructor(options: { bridge: MatterBridge; catalog: DdsrCatalog; config: BridgeConfig; fetcher?: typeof fetch; log?: Log }) {
+  constructor(options: { bridge: MatterBridge; catalog: DdsrCatalog; config: BridgeConfig; profiles?: ProfileSet; fetcher?: typeof fetch; log?: Log }) {
     this.bridge = options.bridge;
+    this.profiles = options.profiles;
     this.catalog = options.catalog;
     this.config = options.config;
     this.fetcher = options.fetcher ?? fetch;
@@ -49,15 +58,18 @@ export class BridgeRuntime {
   readonly command = async (fn: BridgedFunction, command: BridgeCommand): Promise<void> => {
     const device = this.devices.get(fn.deviceId);
     if (!device) throw new Error(`${fn.deviceId} is ${NOT_IN_CATALOG}`);
-    if (command.kind === 'onOff') {
-      this.log(`command ${fn.deviceId}: ${fn.contract}.${command.on ? 'on' : 'off'}`);
-      await invoke(device, fn.contract, command.on ? 'on' : 'off', {}, this.fetcher);
-    } else {
-      if (!fn.levelContract) throw new Error(`${fn.deviceId} has no level`);
-      const { operation, args } = levelCall(fn.levelContract, command.level);
-      this.log(`command ${fn.deviceId}: ${fn.levelContract}.${operation} ${JSON.stringify(args)}`);
-      await invoke(device, fn.levelContract, operation, args, this.fetcher);
+    let call: { contract: string; operation: string; args: Record<string, unknown> } | undefined;
+    if (fn.mapping) {
+      call = commandCall(fn.mapping, command.cluster, command.command, command.fields);
+      if (!call) throw new Error(`the device mapping ${fn.mapping.name} maps no command ${command.cluster}.${command.command}`);
+    } else if (command.cluster === 'OnOff' && (command.command === 'on' || command.command === 'off')) {
+      call = { contract: fn.contract, operation: command.command, args: {} };
+    } else if (command.cluster === 'LevelControl' && fn.levelContract) {
+      call = { contract: fn.levelContract, ...levelCall(fn.levelContract, Number(command.fields.level)) };
     }
+    if (!call) throw new Error(`${fn.deviceId}: no DDSR operation for ${command.cluster}.${command.command}`);
+    this.log(`command ${fn.deviceId}: ${call.contract}.${call.operation} ${JSON.stringify(call.args)}`);
+    await invoke(device, call.contract, call.operation, call.args, this.fetcher);
     // the runtime may need a moment until its state shows the change
     const w = this.watched.get(fn.deviceId);
     if (w) setTimeout(() => void w.handle.read(), 700).unref?.();
@@ -77,7 +89,11 @@ export class BridgeRuntime {
   }
 
   private async syncOnce(devices: DdsrDevice[]): Promise<void> {
-    this.plan = plan(devices, this.config);
+    if (this.profiles) await this.profiles.update(devices);
+    this.plan = plan(devices, this.config, this.profiles?.mappings);
+    const fallback = this.plan.fallback.join(', ');
+    if (fallback && fallback !== this.reportedFallback) this.log(`mapping: no profile maps ${fallback}: fixed table (fallback)`);
+    this.reportedFallback = fallback;
     this.devices.clear();
     for (const d of devices) this.devices.set(d.id, d);
     const byDevice = new Map<string, BridgedFunction[]>();
@@ -104,7 +120,7 @@ export class BridgeRuntime {
       const w: Watched = { device, signature, handle: undefined as any };
       w.handle = watchDevice(device, contracts, {
         pollMs: this.config.pollMs, fetcher: this.fetcher, log: this.log,
-        onValues: (contract, values) => void this.applyValues(functions, contract, values, w),
+        onState: (contract, answer) => void this.applyState(functions, contract, answer, w),
         onHealth: (error) => {
           w.error = error;
           if (error) this.log(`${id}: read failed: ${error}`);
@@ -116,13 +132,18 @@ export class BridgeRuntime {
     }
   }
 
-  private async applyValues(functions: BridgedFunction[], contract: string, values: Values, w: Watched): Promise<void> {
+  private async applyState(functions: BridgedFunction[], contract: string, answer: unknown, w: Watched): Promise<void> {
+    const state = unwrapState(answer);
+    // reachability from the runtime: "online" (Shelly state, Matter runtime) or "available" (false only)
+    const raw = state.online ?? (answer as any)?.online;
+    const online = raw === false || state.available === false ? false : raw === true ? true : undefined;
     for (const f of functions) {
       if (![f.contract, f.levelContract, f.batteryContract].includes(contract)) continue;
       try {
-        await this.bridge.apply(f.key, values);
-        if (values.online !== undefined || !w.error) {
-          await this.bridge.setReachable(f.key, values.online !== false, values.online === false ? 'the runtime says: offline' : undefined);
+        if (f.mapping) await this.bridge.applyPatch(f.key, stateOf(f.mapping, contract, state));
+        else await this.bridge.apply(f.key, extract(contract, answer));
+        if (online !== undefined || !w.error) {
+          await this.bridge.setReachable(f.key, online !== false, online === false ? 'the runtime says: offline' : undefined);
         }
       } catch (error) {
         this.log(`${f.key}: values not set: ${(error as Error).message}`);

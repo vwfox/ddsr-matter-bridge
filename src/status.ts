@@ -28,9 +28,14 @@ export function status(bridge: MatterBridge, runtime: BridgeRuntime, catalog: Dd
     bridged: [...bridge.endpoints.values()].map((e) => ({
       key: e.fn.key, endpoint: e.endpoint.number, deviceId: e.fn.deviceId, name: e.fn.name, type: e.fn.type,
       contract: e.fn.contract, levelContract: e.fn.levelContract, batteryContract: e.fn.batteryContract,
-      reachable: e.reachable, values: e.values, error: e.error, updated: e.updated,
+      reachable: e.reachable, values: e.values, error: e.error, updated: e.updated, source: e.fn.source,
     })),
     skipped: runtime.plan.skipped,
+    fallback: runtime.plan.fallback,
+    mapping: runtime.profiles?.report ? {
+      profiles: runtime.profiles.report.profiles, mappings: runtime.profiles.report.mappings.map((m) => m.name),
+      rejected: runtime.profiles.report.rejected, findings: runtime.profiles.report.findings,
+    } : undefined,
   };
 }
 
@@ -69,7 +74,7 @@ const f=s.fabrics.map((x)=>esc(x.label||('vendor '+x.vendorId))).join(', ');
 document.getElementById('pairing').innerHTML=(s.pairing?'<div class="pair"><img alt="QR code" src="qr.svg?'+encodeURIComponent(s.pairing.qrPairingCode)+'"><div><div class="muted">Manual pairing code</div><div class="code">'+esc(s.pairing.manualPairingCode.replace(/(\\d{4})(\\d{3})(\\d{4})/,'$1-$2-$3'))+'</div><div class="muted">'+esc(s.pairing.qrPairingCode)+'</div><p>Home app: + &rarr; Add Accessory &rarr; More options / enter code.</p></div></div>':'')
 +'<p>'+(s.commissioned?'Commissioned. Controllers: '+(f||'-'):'Not commissioned.')+'</p>'
 +(s.commissioned&&!s.commissioningOpen?'<button onclick="openWindow()">Open commissioning window (15 min)</button>':'');
-document.getElementById('bridged').innerHTML=s.bridged.map((b)=>'<tr><td>'+esc(b.name)+'<div class="muted">endpoint '+b.endpoint+'</div></td><td>'+esc(b.type)+'</td><td><code>'+esc(b.deviceId)+'</code><div class="muted">'+esc([b.contract,b.levelContract,b.batteryContract].filter(Boolean).join(', '))+'</div></td><td class="'+(b.reachable?'ok':'bad')+'">'+(b.reachable?'yes':'no')+(b.error?'<div class="muted">'+esc(b.error)+'</div>':'')+'</td><td>'+esc(state(b.values))+'</td></tr>').join('')||'<tr><td colspan="5" class="muted">none</td></tr>';
+document.getElementById('bridged').innerHTML=s.bridged.map((b)=>'<tr><td>'+esc(b.name)+'<div class="muted">endpoint '+b.endpoint+'</div></td><td>'+esc(b.type)+'</td><td><code>'+esc(b.deviceId)+'</code><div class="muted">'+esc([b.contract,b.levelContract,b.batteryContract].filter(Boolean).join(', '))+'</div><div class="muted">'+esc(b.source)+'</div></td><td class="'+(b.reachable?'ok':'bad')+'">'+(b.reachable?'yes':'no')+(b.error?'<div class="muted">'+esc(b.error)+'</div>':'')+'</td><td>'+esc(state(b.values))+'</td></tr>').join('')||'<tr><td colspan="5" class="muted">none</td></tr>';
 document.getElementById('skipped').innerHTML=s.skipped.map((d)=>'<tr><td><code>'+esc(d.id)+'</code></td><td>'+esc(d.name)+'</td><td>'+esc(d.reason)+'</td></tr>').join('')||'<tr><td colspan="3" class="muted">none</td></tr>';}
 load();setInterval(load,5000);
 </script></body></html>`;
