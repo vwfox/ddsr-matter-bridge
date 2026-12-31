@@ -8,6 +8,7 @@ import type { Server } from 'node:http';
 import { join } from 'node:path';
 import { MatterBridge } from './bridge.ts';
 import type { BridgeConfig } from './config.ts';
+import type { PortalFetch } from './portal.ts';
 import { DdsrCatalog, type Log } from './ddsr.ts';
 import { BUILTIN_PROFILES, ProfileSet } from './profiles.ts';
 import { BridgeRuntime } from './runtime.ts';
@@ -62,6 +63,8 @@ export interface AppOptions {
   /** Use the mapping profiles (default true); false: only the fixed table. */
   profiles?: boolean;
   fetcher?: typeof fetch;
+  /** In the portal: tokens for the broker and for the applications whose devices the bridge calls; replaces fetcher. */
+  portal?: PortalFetch;
   log?: Log;
 }
 
@@ -77,7 +80,10 @@ export interface App {
 export async function startApp(o: AppOptions): Promise<App> {
   const log = o.log ?? ((line: string) => console.log(line));
   const identity = o.identity ?? loadIdentity(o.dataDir);
+  o = o.portal ? { ...o, fetcher: o.portal.fetch } : o;
   const catalog = new DdsrCatalog({ broker: o.broker, events: o.events, catalogMs: o.catalogMs, fetcher: o.fetcher, log });
+  // before the runtime's listener: the audiences of the devices are known when it reads them
+  if (o.portal) { const portal = o.portal; catalog.onChange((devices) => portal.learn(devices)); }
   let runtime: BridgeRuntime | undefined;
   const bridge = new MatterBridge({
     storagePath: join(o.dataDir, 'matter'), port: o.matterPort, passcode: identity.passcode, discriminator: identity.discriminator,

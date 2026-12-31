@@ -1,6 +1,6 @@
 {
   "name": "ddsr-matter-bridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Matter bridge: shows DDSR devices (Zigbee, Shelly, ...) as bridged Matter devices, e.g. in Apple Home; mapping in CWM style (mapping.matter profiles)",

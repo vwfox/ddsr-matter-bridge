@@ -15,11 +15,13 @@
  *   BRIDGE_MODELS       directory of payload models (*.ecore) used before the broker is asked  default <BRIDGE_DATA>/models
  *   BRIDGE_MAPPING      profiles | table (table: only the fixed table of version 1)            default profiles
  *   BRIDGE_LOG_LEVEL    matter.js log level (debug, info, notice, warn, error)                 default notice
+ *   DDSR_TOKEN_URI, DDSR_CLIENT_ID, DDSR_SECRET_FILE   in the portal: tokens of the application's own client, see portal.ts
  */
 import { Logger } from '@matter/main';
 import { join, resolve } from 'node:path';
 import { startApp } from './app.ts';
 import { loadConfig } from './config.ts';
+import { Bearer, PortalFetch, portalFromEnv } from './portal.ts';
 
 for (const key of Object.keys(process.env)) {
   if (key.startsWith('MATTER_')) console.warn(`environment ${key} is set: matter.js reads it into its configuration`);
@@ -35,6 +37,9 @@ const dataDir = resolve(env('BRIDGE_DATA', 'data'));
 const configFile = env('BRIDGE_CONFIG', join(dataDir, 'config.json'));
 const config = loadConfig(configFile);
 const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`);
+const access = portalFromEnv();
+const portal = access ? new PortalFetch(broker, new Bearer(access)) : undefined;
+if (access) log(`portal: calls the broker and the devices as client ${access.clientId}`);
 
 const app = await startApp({
   broker, dataDir, config,
@@ -47,6 +52,7 @@ const app = await startApp({
   profileDirs: [env('BRIDGE_PROFILES', join(dataDir, 'profiles'))],
   modelDir: env('BRIDGE_MODELS', join(dataDir, 'models')),
   profiles: env('BRIDGE_MAPPING', 'profiles') !== 'table',
+  portal,
   log,
 });
 const p = app.bridge.pairing();

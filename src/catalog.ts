@@ -29,6 +29,8 @@ export interface DdsrOperation {
   /** Delivery of the return value: VALUE, PROMISE, STREAM, BROADCAST. */
   delivery: string;
   inputs: { name: string; kind: 'number' | 'boolean' | 'string' | 'object'; optional: boolean }[];
+  /** The audience a caller's token must carry (BearerTokenScheme of the flavor), behind the portal's gateway. */
+  audience?: string;
 }
 
 /** One DDSR implementation, the unit the bridge maps to Matter. */
@@ -110,6 +112,8 @@ function operationsOf(implementation: EObject): DdsrOperation[] {
   return all(implementation, 'flavors').flatMap((flavor) => {
     if (className(flavor) !== 'RestFlavor') return [];
     const base = `${get(flavor, 'host') ?? ''}${get(flavor, 'basePath') ?? ''}`;
+    const bearer = all(flavor, 'securitySchemes').find((s) => className(s) === 'BearerTokenScheme');
+    const audience = bearer ? all<string>(bearer, 'audiences').map(String)[0] : undefined;
     return all(flavor, 'operationFlavors').map((binding): DdsrOperation => {
       const operation = get(binding, 'operation') as EObject | undefined;
       const bindingName: string = get(binding, 'name') ?? '';
@@ -133,6 +137,7 @@ function operationsOf(implementation: EObject): DdsrOperation[] {
           const kind = className(eType) === 'EClass' ? 'object' : /Boolean/.test(type) ? 'boolean' : NUMERIC.test(type) ? 'number' : 'string';
           return { name: get(p, 'name') ?? '', kind, optional: get(p, 'optional') === true };
         }),
+        ...(audience ? { audience } : {}),
       };
     });
   });
