@@ -1,4 +1,4 @@
-# The DDSR Matter bridge as an image (ghcr.io/vwfox/ddsr-matter-bridge), built by build-image.sh for
+# The DDSR Matter bridge as an image (ghcr.io/vwfox/matter-bridge), built by build-image.sh for
 # amd64 and arm64; deploy/Dockerfile is the older way (built on the Pi 3). matter.js 0.18.0, the
 # same line as the Matter runtime; @emfts/core comes from npm: 0.3.0-next.6 is what ../EMFTs/emfts
 # holds. The models here are EPL (model/README.md); the Matter instances come from matter.js at run
@@ -6,7 +6,8 @@
 # the portal's volume belongs to the container's root.
 FROM docker.io/library/node:22-bookworm-slim
 WORKDIR /app
-RUN npm init -y >/dev/null \
+# no debug logs of npm in the image
+RUN export NPM_CONFIG_LOGS_MAX=0 && npm init -y >/dev/null \
  && npm install --omit=dev --no-audit --no-fund --no-package-lock @emfts/core@0.3.0-next.6 @matter/main@0.18.0 @matter/nodejs@0.18.0 \
  && npm cache clean --force
 COPY package.json ./

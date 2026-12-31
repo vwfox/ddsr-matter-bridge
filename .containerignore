@@ -7,3 +7,5 @@ data
 tmp
 deploy
 config
+**/*.bak*
+**/*.log
